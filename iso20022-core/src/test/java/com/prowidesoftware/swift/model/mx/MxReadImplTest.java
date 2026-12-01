@@ -297,6 +297,43 @@ public class MxReadImplTest {
         // System.out.println(mx);
     }
 
+    /**
+     * The AppHdr and Document namespaces declared in the envelope root element, as some XML serializers do, instead
+     * of in the AppHdr and Document elements themselves
+     */
+    private static final String NAMESPACES_IN_ENVELOPE = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+            + "<SwInt:RequestPayload xmlns:SwInt=\"http://www.example.com\" xmlns:Ah=\"urn:swift:xsd:$ahV10\""
+            + " xmlns:Doc=\"urn:swift:xsd:camt.003.001.04\">"
+            + "<Ah:AppHdr>"
+            + "<Ah:From><Ah:Type>DN</Ah:Type><Ah:Id>cn=funds,ou=abcdchzz,o=swift</Ah:Id></Ah:From>"
+            + "<Ah:To><Ah:Type>DN</Ah:Type><Ah:Id>cn=funds,ou=dcbadeff,o=swift</Ah:Id></Ah:To>"
+            + "<Ah:MsgRef>11308917</Ah:MsgRef>"
+            + "<Ah:CrDate>2013-12-23T15:50:00Z</Ah:CrDate>"
+            + "</Ah:AppHdr>"
+            + "<Doc:Document><Doc:GetAcct><Doc:MsgId><Doc:Id>1</Doc:Id></Doc:MsgId></Doc:GetAcct></Doc:Document>"
+            + "</SwInt:RequestPayload>";
+
+    @Test
+    public void testReadNamespacesDeclaredInEnvelope() {
+        AbstractMX mx = AbstractMX.parse(NAMESPACES_IN_ENVELOPE);
+        assertNotNull(mx);
+        assertEquals("camt.003.001.04", mx.getMxId().id());
+        assertEquals("1", ((MxCamt00300104) mx).getGetAcct().getMsgId().getId());
+        assertInstanceOf(LegacyAppHdr.class, mx.getAppHdr());
+        assertEquals("11308917", mx.getAppHdr().reference());
+    }
+
+    @Test
+    public void testReadHeaderNamespaceDeclaredInEnvelope() {
+        // with the message type given, the header version is still detected from its namespace instead of
+        // defaulting to head.001.001.02
+        MxCamt00300104 mx = MxCamt00300104.parse(NAMESPACES_IN_ENVELOPE);
+        assertNotNull(mx);
+        assertEquals("1", mx.getGetAcct().getMsgId().getId());
+        assertInstanceOf(LegacyAppHdr.class, mx.getAppHdr());
+        assertEquals("11308917", mx.getAppHdr().reference());
+    }
+
     private void assertCamtSample(final MxCamt00300104 mx) {
         assertNotNull(mx);
         assertEquals(

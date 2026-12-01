@@ -495,6 +495,25 @@ public class MxParseUtilsTest {
         assertEquals("seev.037.002.02", id.id());
     }
 
+    /**
+     * A Document without its own namespace inherits the default namespace of the envelope, which is not an MX
+     * identification: the message is identified from the AppHdr
+     */
+    @Test
+    public void testIdentifyMessage_DocumentInheritsEnvelopeNamespace() {
+        final String xml = "<Envelope xmlns=\"urn:example:envelope\">"
+                + "<AppHdr xmlns=\"urn:iso:std:iso:20022:tech:xsd:head.001.001.02\">"
+                + "<BizMsgIdr>REF1</BizMsgIdr>"
+                + "<MsgDefIdr>camt.003.001.04</MsgDefIdr>"
+                + "<CreDt>2015-08-27T08:59:00Z</CreDt>"
+                + "</AppHdr>"
+                + "<Document><GetAcct><MsgId><Id>1</Id></MsgId></GetAcct></Document>"
+                + "</Envelope>";
+        assertEquals(
+                "camt.003.001.04",
+                MxParseUtils.identifyMessage(xml).map(MxId::id).orElse(null));
+    }
+
     @Test
     public void testParseComments() {
         List<String> strings = MxParseUtils.parseComments(xml);
