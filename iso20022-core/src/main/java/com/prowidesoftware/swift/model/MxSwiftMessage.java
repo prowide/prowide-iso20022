@@ -397,12 +397,14 @@ public class MxSwiftMessage extends AbstractSwiftMessage {
             final String from = h.from();
             if (from != null) {
                 super.sender = bic11(from);
+                setSenderScheme(null);
                 updated = true;
             }
 
             final String to = h.to();
             if (to != null) {
                 super.receiver = bic11(to);
+                setReceiverScheme(null);
                 updated = true;
             }
         }
@@ -421,11 +423,13 @@ public class MxSwiftMessage extends AbstractSwiftMessage {
             MxNode senderBic = groupHeader.findFirst("./InstgAgt/FinInstnId/BIC");
             if (senderBic != null) {
                 sender = bic11(senderBic.getValue());
+                setSenderScheme(null);
                 updated = true;
             }
             MxNode receiverBic = groupHeader.findFirst("./InstdAgt/FinInstnId/BIC");
             if (receiverBic != null) {
                 receiver = bic11(receiverBic.getValue());
+                setReceiverScheme(null);
                 updated = true;
             }
         }
@@ -439,6 +443,7 @@ public class MxSwiftMessage extends AbstractSwiftMessage {
                     if (requestorBicString != null) {
                         BIC requestorBic = new BIC(requestorBicString);
                         sender = requestorBic.getBic11();
+                        setSenderScheme(null);
                         updated = true;
                     }
                 }
@@ -449,6 +454,7 @@ public class MxSwiftMessage extends AbstractSwiftMessage {
                     if (responderBICString != null) {
                         BIC responderBIC = new BIC(responderBICString);
                         receiver = responderBIC.getBic11();
+                        setReceiverScheme(null);
                         updated = true;
                     }
                 }
@@ -678,7 +684,9 @@ public class MxSwiftMessage extends AbstractSwiftMessage {
         AbstractMX mx = MxReadImpl.parseDocument(lenientXml, mxId, params);
 
         if (mx == null) {
-            // could not parse the XML into a message model
+            // could not parse the XML into a message model, so the strategy cannot run. The sub-type is taken from
+            // the header and cleared when there is none, so it never outlives a change of the message
+            setSubType(header != null ? StringUtils.trimToNull(header.serviceName()) : null);
             return;
         }
         mx.setAppHdr(header);
@@ -701,9 +709,11 @@ public class MxSwiftMessage extends AbstractSwiftMessage {
 
             strategy.valueDate(mx).ifPresent(this::setValueDate);
             strategy.tradeDate(mx).ifPresent(this::setTradeDate);
-            strategy.sender(mx).ifPresent(this::setSender);
-            strategy.receiver(mx).ifPresent(this::setReceiver);
+            strategy.senderParty(mx).ifPresent(this::updateSender);
+            strategy.receiverParty(mx).ifPresent(this::updateReceiver);
             strategy.identifier(mx).ifPresent(this::setIdentifier);
+            // cleared when the message has none, so it never outlives a change of the message
+            setSubType(strategy.subType(mx).orElse(null));
 
             // Compute checksums for duplicate detection, optional metadata that must not fail the message processing
             try {
