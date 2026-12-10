@@ -117,7 +117,8 @@ public class DefaultMxMetadataStrategy implements MessageMetadataStrategy {
      * <p>The member identification is taken from the instructing agent of the Document and then from the From of
      * the header. The agent is preferred because in some clearings the header party is the clearing operator
      * itself. The scheme is the clearing system code (ClrSysId Cd, or Prtry), for example USABA or USPID. An
-     * identification without a clearing system, or not fitting the sender attribute, is not returned.
+     * identification without a clearing system, or not fitting the sender attribute, is not returned. Neither is
+     * the member identification of an agent that also carries a BIC: a party is a BIC whenever one is known.
      *
      * @since 10.4.2
      */
@@ -150,7 +151,13 @@ public class DefaultMxMetadataStrategy implements MessageMetadataStrategy {
             // the header has a BIC, it is kept
             return Optional.empty();
         }
-        PartyIdentifier member = firstClearingMember(documentNode(mx), sender ? "InstgAgt" : "InstdAgt");
+        MxNode agent = firstIdentifiedAgent(documentNode(mx), sender ? "InstgAgt" : "InstdAgt");
+        if (hasBic(agent)) {
+            // a party is a BIC whenever one is known: the member identification of such an agent is not used, and
+            // the sender or receiver is left as extracted without this option
+            return Optional.empty();
+        }
+        PartyIdentifier member = clearingMember(agent);
         if (member == null && header != null) {
             MxNode headerNode = MxNode.parse(header.xml());
             MxNode party = headerNode != null ? headerNode.findFirst(sender ? "./Fr/FIId" : "./To/FIId") : null;
@@ -160,24 +167,35 @@ public class DefaultMxMetadataStrategy implements MessageMetadataStrategy {
     }
 
     /**
-     * Depth-first search of the first agent element with the given name carrying a usable member identification
+     * Depth-first search of the first agent element with the given name that is identified, by a BIC or by a
+     * usable member identification
      */
-    private static PartyIdentifier firstClearingMember(MxNode node, String agentName) {
+    private static MxNode firstIdentifiedAgent(MxNode node, String agentName) {
         if (node == null) {
             return null;
         }
         if (agentName.equals(node.getLocalName())) {
-            return clearingMember(node);
+            return hasBic(node) || clearingMember(node) != null ? node : null;
         }
         if (node.getChildren() != null) {
             for (MxNode child : node.getChildren()) {
-                PartyIdentifier found = firstClearingMember(child, agentName);
+                MxNode found = firstIdentifiedAgent(child, agentName);
                 if (found != null) {
                     return found;
                 }
             }
         }
         return null;
+    }
+
+    /**
+     * @param agent a financial institution identification parent, such as InstgAgt
+     * @return true if the agent carries a BIC, in the BICFI element or in the BIC element of earlier versions
+     */
+    private static boolean hasBic(MxNode agent) {
+        return agent != null
+                && (StringUtils.isNotBlank(agent.singlePathValue("./FinInstnId/BICFI"))
+                        || StringUtils.isNotBlank(agent.singlePathValue("./FinInstnId/BIC")));
     }
 
     /**

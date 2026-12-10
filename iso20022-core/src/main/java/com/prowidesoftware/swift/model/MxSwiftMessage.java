@@ -684,7 +684,9 @@ public class MxSwiftMessage extends AbstractSwiftMessage {
         AbstractMX mx = MxReadImpl.parseDocument(lenientXml, mxId, params);
 
         if (mx == null) {
-            // could not parse the XML into a message model
+            // could not parse the XML into a message model, so the strategy cannot run. The sub-type is taken from
+            // the header and cleared when there is none, so it never outlives a change of the message
+            setSubType(header != null ? StringUtils.trimToNull(header.serviceName()) : null);
             return;
         }
         mx.setAppHdr(header);

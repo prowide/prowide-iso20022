@@ -253,6 +253,67 @@ class DefaultMxMetadataStrategyTest {
     }
 
     @Test
+    void subTypeIsTakenFromTheHeaderWhenTheDocumentIsNotParsedIntoAModel() {
+        // a version of the message with no model class
+        String unknownVersion = BIC_PACS008.replace("pacs.008.001.08", "pacs.008.001.99");
+        MxSwiftMessage mx = new MxSwiftMessage(unknownVersion);
+        assertEquals("pacs.008.001.99", mx.getIdentifier());
+        assertEquals("swift.cbprplus.02", mx.getSubType());
+
+        // and it does not outlive an update to such a message
+        MxSwiftMessage updated = new MxSwiftMessage(BIC_PACS008);
+        updated.updateFromXML(unknownVersion.replace("<BizSvc>swift.cbprplus.02</BizSvc>", ""));
+        assertEquals("pacs.008.001.99", updated.getIdentifier());
+        assertNull(updated.getSubType());
+    }
+
+    @Test
+    void clearingMemberIdentificationOfAnAgentWithBicIsNotUsed() {
+        // no BIC in the header, and an instructing agent identified by both a BIC and a member identification
+        String xml = FEDWIRE_PACS008.replace(
+                "<InstgAgt><FinInstnId><ClrSysMmbId>", "<InstgAgt><FinInstnId><BICFI>CCCCUS33XXX</BICFI><ClrSysMmbId>");
+        MxSwiftMessage mx =
+                new MxSwiftMessage(xml, new DefaultMxMetadataStrategy().setClearingMemberIdentification(true));
+        // as without the option: the BIC of the agent is not replaced by its member identification
+        assertEquals(new MxSwiftMessage(xml).getSender(), mx.getSender());
+        assertNull(mx.getSenderScheme());
+        // the instructed agent has no BIC
+        assertEquals("121099631", mx.getReceiver());
+        assertEquals("USABA", mx.getReceiverScheme());
+    }
+
+    @Test
+    void bicExtractedFromTheDocumentIsKeptWhenClearingMemberIdentificationIsEnabled() {
+        // no header: the sender is the BIC of the instructing agent of the group header
+        String documentOnly = "<Document xmlns=\"urn:iso:std:iso:20022:tech:xsd:pacs.008.001.02\"><FIToFICstmrCdtTrf>"
+                + "<GrpHdr><MsgId>REF1</MsgId><CreDtTm>2026-09-30T20:31:20Z</CreDtTm><NbOfTxs>1</NbOfTxs>"
+                + "<SttlmInf><SttlmMtd>CLRG</SttlmMtd></SttlmInf>"
+                + "<InstgAgt><FinInstnId><BIC>AAAAUS33XXX</BIC><ClrSysMmbId><ClrSysId><Cd>USABA</Cd></ClrSysId>"
+                + "<MmbId>026099817</MmbId></ClrSysMmbId></FinInstnId></InstgAgt></GrpHdr>"
+                + "</FIToFICstmrCdtTrf></Document>";
+        MxSwiftMessage withoutOption = new MxSwiftMessage(documentOnly);
+        MxSwiftMessage mx =
+                new MxSwiftMessage(documentOnly, new DefaultMxMetadataStrategy().setClearingMemberIdentification(true));
+        assertEquals("AAAAUS33XXX", withoutOption.getSender());
+        assertEquals("AAAAUS33XXX", mx.getSender());
+        assertNull(mx.getSenderScheme());
+    }
+
+    @Test
+    void clearingMemberIdentificationOnlyForThePartyWithoutHeaderBic() {
+        // the header has a sender BIC and no receiver BIC
+        String xml = FEDWIRE_PACS008.replace(
+                "<Fr><FIId><FinInstnId><ClrSysMmbId><MmbId>DEMONY001</MmbId></ClrSysMmbId></FinInstnId></FIId></Fr>",
+                "<Fr><FIId><FinInstnId><BICFI>AAAAUS33XXX</BICFI></FinInstnId></FIId></Fr>");
+        MxSwiftMessage mx =
+                new MxSwiftMessage(xml, new DefaultMxMetadataStrategy().setClearingMemberIdentification(true));
+        assertEquals("AAAAUS33XXX", mx.getSender());
+        assertNull(mx.getSenderScheme());
+        assertEquals("121099631", mx.getReceiver());
+        assertEquals("USABA", mx.getReceiverScheme());
+    }
+
+    @Test
     void headerBicIsKeptWhenClearingMemberIdentificationIsEnabled() {
         DefaultMxMetadataStrategy strategy = new DefaultMxMetadataStrategy().setClearingMemberIdentification(true);
         MxSwiftMessage mx = new MxSwiftMessage(BIC_PACS008, strategy);
