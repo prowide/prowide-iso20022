@@ -19,6 +19,7 @@ import com.prowidesoftware.swift.model.AbstractMessage;
 import com.prowidesoftware.swift.model.MessageMetadataStrategy;
 import com.prowidesoftware.swift.model.Money;
 import com.prowidesoftware.swift.model.MxNode;
+import com.prowidesoftware.swift.model.PartyIdentifier;
 import com.prowidesoftware.swift.model.SwiftMessageUtils;
 import java.math.BigDecimal;
 import java.text.ParseException;
@@ -56,6 +57,154 @@ public class DefaultMxMetadataStrategy implements MessageMetadataStrategy {
             return true;
         }
     };
+
+    /** Maximum length of a party identifier, the size of the sender and receiver attributes of the entity */
+    private static final int PARTY_IDENTIFIER_MAX_LENGTH = 12;
+
+    /** Maximum length of a party scheme, the size of the sender and receiver scheme attributes of the entity */
+    private static final int PARTY_SCHEME_MAX_LENGTH = 10;
+
+    private boolean clearingMemberIdentification = false;
+
+    /**
+     * @return true if the sender and receiver are taken from the clearing system member identification when the
+     * header has no BIC, false by default
+     * @since 10.4.2
+     */
+    public boolean isClearingMemberIdentification() {
+        return clearingMemberIdentification;
+    }
+
+    /**
+     * Enables taking the sender and receiver from the clearing system member identification (ClrSysMmbId) when
+     * the business header has no BIC for that party, as in domestic clearings such as Fedwire Funds or CHIPS.
+     *
+     * <p>It is disabled by default, so the sender and receiver of such messages stay empty as in previous
+     * versions. An application enabling it gets non-BIC values in the sender and receiver, qualified by the
+     * clearing system code in the sender and receiver scheme, and must be prepared for them wherever it
+     * assumes a BIC.
+     *
+     * @param clearingMemberIdentification true to enable the member identification as sender and receiver
+     * @return this strategy
+     * @see #senderParty(AbstractMessage)
+     * @since 10.4.2
+     */
+    public DefaultMxMetadataStrategy setClearingMemberIdentification(boolean clearingMemberIdentification) {
+        this.clearingMemberIdentification = clearingMemberIdentification;
+        return this;
+    }
+
+    /**
+     * Extracts the business service of the header (BizSvc in the BAH, SvcName in the AH), if any.
+     * @since 10.4.2
+     */
+    @Override
+    public Optional<String> subType(AbstractMessage message) {
+        if (message.isMX()) {
+            AppHdr header = ((AbstractMX) message).getAppHdr();
+            if (header != null) {
+                return Optional.ofNullable(StringUtils.trimToNull(header.serviceName()));
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Extracts the sender as a clearing system member identification, only when
+     * {@link #setClearingMemberIdentification(boolean) enabled} and the header has no sender BIC; otherwise
+     * returns the {@link #sender(AbstractMessage)} as a BIC, empty by default so the header BIC is kept.
+     *
+     * <p>The member identification is taken from the instructing agent of the Document and then from the From of
+     * the header. The agent is preferred because in some clearings the header party is the clearing operator
+     * itself. The scheme is the clearing system code (ClrSysId Cd, or Prtry), for example USABA or USPID. An
+     * identification without a clearing system, or not fitting the sender attribute, is not returned.
+     *
+     * @since 10.4.2
+     */
+    @Override
+    public Optional<PartyIdentifier> senderParty(AbstractMessage message) {
+        Optional<PartyIdentifier> member = clearingMember(message, true);
+        return member.isPresent() ? member : MessageMetadataStrategy.super.senderParty(message);
+    }
+
+    /**
+     * Extracts the receiver as a clearing system member identification, from the instructed agent of the
+     * Document and then from the To of the header, under the same conditions as
+     * {@link #senderParty(AbstractMessage)}.
+     *
+     * @since 10.4.2
+     */
+    @Override
+    public Optional<PartyIdentifier> receiverParty(AbstractMessage message) {
+        Optional<PartyIdentifier> member = clearingMember(message, false);
+        return member.isPresent() ? member : MessageMetadataStrategy.super.receiverParty(message);
+    }
+
+    private Optional<PartyIdentifier> clearingMember(AbstractMessage message, boolean sender) {
+        if (!clearingMemberIdentification || !message.isMX()) {
+            return Optional.empty();
+        }
+        AbstractMX mx = (AbstractMX) message;
+        AppHdr header = mx.getAppHdr();
+        if (header != null && StringUtils.isNotBlank(sender ? header.from() : header.to())) {
+            // the header has a BIC, it is kept
+            return Optional.empty();
+        }
+        PartyIdentifier member = firstClearingMember(documentNode(mx), sender ? "InstgAgt" : "InstdAgt");
+        if (member == null && header != null) {
+            MxNode headerNode = MxNode.parse(header.xml());
+            MxNode party = headerNode != null ? headerNode.findFirst(sender ? "./Fr/FIId" : "./To/FIId") : null;
+            member = clearingMember(party);
+        }
+        return Optional.ofNullable(member);
+    }
+
+    /**
+     * Depth-first search of the first agent element with the given name carrying a usable member identification
+     */
+    private static PartyIdentifier firstClearingMember(MxNode node, String agentName) {
+        if (node == null) {
+            return null;
+        }
+        if (agentName.equals(node.getLocalName())) {
+            return clearingMember(node);
+        }
+        if (node.getChildren() != null) {
+            for (MxNode child : node.getChildren()) {
+                PartyIdentifier found = firstClearingMember(child, agentName);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * @param agent a financial institution identification parent, such as InstgAgt or the FIId of the header
+     * @return the member identification with its clearing system code, or null if absent or not storable
+     */
+    private static PartyIdentifier clearingMember(MxNode agent) {
+        MxNode member = agent != null ? agent.findFirst("./FinInstnId/ClrSysMmbId") : null;
+        if (member == null) {
+            return null;
+        }
+        String id = StringUtils.trimToNull(member.singlePathValue("./MmbId"));
+        String scheme = StringUtils.trimToNull(member.singlePathValue("./ClrSysId/Cd"));
+        if (scheme == null) {
+            scheme = StringUtils.trimToNull(member.singlePathValue("./ClrSysId/Prtry"));
+        }
+        if (id == null) {
+            return null;
+        }
+        if (scheme == null || scheme.length() > PARTY_SCHEME_MAX_LENGTH || id.length() > PARTY_IDENTIFIER_MAX_LENGTH) {
+            // a party without scheme is a BIC by definition, so a member identification is never kept without one
+            log.fine("Clearing system member identification not used as party identifier, scheme=" + scheme + " length="
+                    + id.length());
+            return null;
+        }
+        return PartyIdentifier.of(scheme, id);
+    }
 
     @Override
     public Optional<String> reference(AbstractMessage message) {

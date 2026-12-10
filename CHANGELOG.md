@@ -1,6 +1,7 @@
 # Prowide ISO 20022 - CHANGELOG
 
 ### 10.4.2 - SNAPSHOT
+  * Feat: `MxSwiftMessage` sets the new sub-type from the header business service; `DefaultMxMetadataStrategy.setClearingMemberIdentification` opts in to clearing member ids as sender and receiver, with their scheme, when the header has no BIC
   * Perf: MxSwiftMessage parses the AppHdr once per message instead of three times and hands a model-built message to the metadata strategy without re-serializing it; an AppHdr without namespace is now found when the XML declaration is invalid
 
 ### 10.4.1 - October 2026
