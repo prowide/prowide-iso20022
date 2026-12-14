@@ -80,6 +80,25 @@ public class NamespaceReaderTest {
                 NamespaceReader.findDocumentNamespace(xml2).orElse(null));
     }
 
+    /**
+     * The element declares other namespaces itself, while its own prefix is declared in an ancestor element
+     */
+    @Test
+    public void testFindNamespaceOwnPrefixDeclaredInAncestor() {
+        final String xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+                + "<message xmlns:h=\"urn:iso:std:iso:20022:tech:xsd:head.001.001.02\""
+                + " xmlns:Doc=\"urn:iso:std:iso:20022:tech:xsd:pacs.008.001.08\">"
+                + "<h:AppHdr xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><h:Fr></h:Fr></h:AppHdr>"
+                + "<Doc:Document xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"></Doc:Document>"
+                + "</message>";
+        assertEquals(
+                "urn:iso:std:iso:20022:tech:xsd:pacs.008.001.08",
+                NamespaceReader.findDocumentNamespace(xml).orElse(null));
+        assertEquals(
+                "urn:iso:std:iso:20022:tech:xsd:head.001.001.02",
+                NamespaceReader.findAppHdrNamespace(xml).orElse(null));
+    }
+
     @Test
     public void testFindDocumentNamespace_01() {
         final String xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"

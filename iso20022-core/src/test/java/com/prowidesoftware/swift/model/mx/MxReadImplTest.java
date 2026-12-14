@@ -22,6 +22,7 @@ import com.prowidesoftware.swift.model.mx.dic.*;
 import com.prowidesoftware.swift.model.mx.sys.MxXsys00200101;
 import com.prowidesoftware.swift.utils.Lib;
 import java.io.IOException;
+import java.time.Instant;
 import java.time.temporal.ChronoField;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -332,6 +333,10 @@ public class MxReadImplTest {
         assertEquals("1", mx.getGetAcct().getMsgId().getId());
         assertInstanceOf(LegacyAppHdr.class, mx.getAppHdr());
         assertEquals("11308917", mx.getAppHdr().reference());
+        assertNotNull(mx.getAppHdr().creationDate());
+        assertEquals(
+                Instant.parse("2013-12-23T15:50:00Z"),
+                mx.getAppHdr().creationDate().toInstant());
     }
 
     private void assertCamtSample(final MxCamt00300104 mx) {
