@@ -1,8 +1,11 @@
 # Prowide ISO 20022 - CHANGELOG
 
 ### 10.4.2 - SNAPSHOT
-  * Feat: `MxSwiftMessage` sets the new sub-type from the header business service; `DefaultMxMetadataStrategy.setClearingMemberIdentification` opts in to clearing member ids as sender and receiver, with their scheme, when the header has no BIC; `fromJson` takes created by and updated by from the status trail
+  * Fix: the AppHdr and Document namespaces are found when they are declared on an enclosing element, such as an envelope, so `AbstractMX.parse` and `MxParseUtils.identifyMessage` recognize the message and the header is parsed with its own version
+  * Feat: `MxSwiftMessage` sets the new sub-type from the header business service; `DefaultMxMetadataStrategy.setClearingMemberIdentification` opts in to clearing member ids as sender and receiver, with their scheme, when the header has no BIC; 
+  * Feat: `MxSwiftMessage.fromJson` takes created by and updated by from the status trail
   * Perf: MxSwiftMessage parses the AppHdr once per message instead of three times and hands a model-built message to the metadata strategy without re-serializing it; an AppHdr without namespace is now found when the XML declaration is invalid
+  * Updated apache-commons-lang3 from 3.20.0 to 3.22.0
 
 ### 10.4.1 - October 2026
   * (PW-3610) Feat: XML serialization now accepts `xsd:any` content (e.g. `SplmtryData/Envlp`, AppHdr `Sgntr`) given as the raw XML string of `toJson()`, as left when the JSON is read without `fromJson()`

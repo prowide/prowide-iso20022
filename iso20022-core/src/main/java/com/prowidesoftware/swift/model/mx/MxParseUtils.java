@@ -307,11 +307,13 @@ public class MxParseUtils {
     static Optional<MxId> identifyMessage(final LenientPayload payload) {
         Optional<String> namespace =
                 NamespaceReader.findNamespaceForLocalName(payload.lenientReader(), AbstractMX.DOCUMENT_LOCALNAME);
-        if (namespace.isPresent()) {
-            return enrichBusinessService(namespace.map(MxId::new).orElse(null), payload);
+        Optional<MxId> namespaceId = namespace.flatMap(MxParseUtils::toMxId);
+        if (namespaceId.isPresent()) {
+            return enrichBusinessService(namespaceId.get(), payload);
         }
 
-        // if the Document does not have a namespace, try to identify the message from the header
+        // if the Document does not have a namespace, or the namespace is not an MX identification (for example a
+        // namespace inherited from an envelope), try to identify the message from the header
         Optional<String> element = findByTags(payload.lenientReader(), "MsgDefIdr");
         if (!element.isPresent()) {
             // Legacy ahv10 header
@@ -333,6 +335,19 @@ public class MxParseUtils {
             mxId.setBusinessService(element.get());
         }
         return Optional.of(mxId);
+    }
+
+    /**
+     * Creates the identifier from the given value, or returns empty when the value is not a recognizable MX
+     * identification, so the detection can go on with the next source instead of failing.
+     */
+    private static Optional<MxId> toMxId(final String value) {
+        try {
+            return Optional.of(new MxId(value));
+        } catch (IllegalArgumentException e) {
+            log.fine("Cannot identify the MX type from " + value + ": " + e.getMessage());
+            return Optional.empty();
+        }
     }
 
     /**
