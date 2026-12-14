@@ -17,9 +17,9 @@ package com.prowidesoftware.swift.model.mx;
 
 import com.prowidesoftware.swift.model.AbstractMessage;
 import com.prowidesoftware.swift.model.MessageMetadataStrategy;
+import com.prowidesoftware.swift.model.MessageParty;
 import com.prowidesoftware.swift.model.Money;
 import com.prowidesoftware.swift.model.MxNode;
-import com.prowidesoftware.swift.model.PartyIdentifier;
 import com.prowidesoftware.swift.model.SwiftMessageUtils;
 import java.math.BigDecimal;
 import java.text.ParseException;
@@ -123,8 +123,8 @@ public class DefaultMxMetadataStrategy implements MessageMetadataStrategy {
      * @since 10.4.2
      */
     @Override
-    public Optional<PartyIdentifier> senderParty(AbstractMessage message) {
-        Optional<PartyIdentifier> member = clearingMember(message, true);
+    public Optional<MessageParty> senderParty(AbstractMessage message) {
+        Optional<MessageParty> member = clearingMember(message, true);
         return member.isPresent() ? member : MessageMetadataStrategy.super.senderParty(message);
     }
 
@@ -136,12 +136,12 @@ public class DefaultMxMetadataStrategy implements MessageMetadataStrategy {
      * @since 10.4.2
      */
     @Override
-    public Optional<PartyIdentifier> receiverParty(AbstractMessage message) {
-        Optional<PartyIdentifier> member = clearingMember(message, false);
+    public Optional<MessageParty> receiverParty(AbstractMessage message) {
+        Optional<MessageParty> member = clearingMember(message, false);
         return member.isPresent() ? member : MessageMetadataStrategy.super.receiverParty(message);
     }
 
-    private Optional<PartyIdentifier> clearingMember(AbstractMessage message, boolean sender) {
+    private Optional<MessageParty> clearingMember(AbstractMessage message, boolean sender) {
         if (!clearingMemberIdentification || !message.isMX()) {
             return Optional.empty();
         }
@@ -157,7 +157,7 @@ public class DefaultMxMetadataStrategy implements MessageMetadataStrategy {
             // the sender or receiver is left as extracted without this option
             return Optional.empty();
         }
-        PartyIdentifier member = clearingMember(agent);
+        MessageParty member = clearingMember(agent);
         if (member == null && header != null) {
             MxNode headerNode = MxNode.parse(header.xml());
             MxNode party = headerNode != null ? headerNode.findFirst(sender ? "./Fr/FIId" : "./To/FIId") : null;
@@ -202,7 +202,7 @@ public class DefaultMxMetadataStrategy implements MessageMetadataStrategy {
      * @param agent a financial institution identification parent, such as InstgAgt or the FIId of the header
      * @return the member identification with its clearing system code, or null if absent or not storable
      */
-    private static PartyIdentifier clearingMember(MxNode agent) {
+    private static MessageParty clearingMember(MxNode agent) {
         MxNode member = agent != null ? agent.findFirst("./FinInstnId/ClrSysMmbId") : null;
         if (member == null) {
             return null;
@@ -221,7 +221,7 @@ public class DefaultMxMetadataStrategy implements MessageMetadataStrategy {
                     + id.length());
             return null;
         }
-        return PartyIdentifier.of(scheme, id);
+        return MessageParty.of(scheme, id);
     }
 
     @Override

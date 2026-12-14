@@ -8,8 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.prowidesoftware.swift.model.AbstractMessage;
+import com.prowidesoftware.swift.model.MessageParty;
 import com.prowidesoftware.swift.model.MxSwiftMessage;
-import com.prowidesoftware.swift.model.PartyIdentifier;
 import com.prowidesoftware.swift.model.SwiftMessageUtils;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -222,8 +222,8 @@ class DefaultMxMetadataStrategyTest {
         // Fedwire header parties are connection ids, and the receiver is always the Federal Reserve
         MxSwiftMessage mx = new MxSwiftMessage(
                 FEDWIRE_PACS008, new DefaultMxMetadataStrategy().setClearingMemberIdentification(true));
-        assertEquals(PartyIdentifier.of("USABA", "026099817"), mx.senderParty());
-        assertEquals(PartyIdentifier.of("USABA", "121099631"), mx.receiverParty());
+        assertEquals(MessageParty.of("USABA", "026099817"), mx.senderParty());
+        assertEquals(MessageParty.of("USABA", "121099631"), mx.receiverParty());
     }
 
     @Test
@@ -317,8 +317,8 @@ class DefaultMxMetadataStrategyTest {
     void headerBicIsKeptWhenClearingMemberIdentificationIsEnabled() {
         DefaultMxMetadataStrategy strategy = new DefaultMxMetadataStrategy().setClearingMemberIdentification(true);
         MxSwiftMessage mx = new MxSwiftMessage(BIC_PACS008, strategy);
-        assertEquals(PartyIdentifier.bic("DEMOUS33XXX"), mx.senderParty());
-        assertEquals(PartyIdentifier.bic("BARCGB22XXX"), mx.receiverParty());
+        assertEquals(MessageParty.bic("DEMOUS33XXX"), mx.senderParty());
+        assertEquals(MessageParty.bic("BARCGB22XXX"), mx.receiverParty());
 
         // a message updated from a member identification to a BIC drops the scheme
         MxSwiftMessage updated = new MxSwiftMessage(FEDWIRE_PACS008, strategy);

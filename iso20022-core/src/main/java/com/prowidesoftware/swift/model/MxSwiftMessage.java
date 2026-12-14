@@ -234,6 +234,9 @@ public class MxSwiftMessage extends AbstractSwiftMessage {
      * {@code schemaVersion >= }{@value #ONE_BASED_MONTH_MIN_VERSION} are interpreted with the
      * new 1-based month format produced by the current {@code toJson()}.
      *
+     * <p>The created by and updated by attributes are taken from the status trail, not from the JSON, see
+     * {@link AbstractSwiftMessage#setUsersFromStatusTrail()}.
+     *
      * @param json the JSON representation of the message
      * @return deserialized message object
      * @see #toJson()
@@ -245,7 +248,11 @@ public class MxSwiftMessage extends AbstractSwiftMessage {
         if (element.isJsonObject() && hasNewCalendarFormat(element.getAsJsonObject())) {
             builder.registerTypeHierarchyAdapter(Calendar.class, CalendarTypeAdapter.INSTANCE);
         }
-        return builder.create().fromJson(element, MxSwiftMessage.class);
+        final MxSwiftMessage message = builder.create().fromJson(element, MxSwiftMessage.class);
+        if (message != null) {
+            message.setUsersFromStatusTrail();
+        }
+        return message;
     }
 
     /**
