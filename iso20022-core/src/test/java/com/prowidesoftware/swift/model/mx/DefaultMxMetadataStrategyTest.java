@@ -8,11 +8,16 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.prowidesoftware.swift.model.AbstractMessage;
+import com.prowidesoftware.swift.model.MessageMetadataStrategy;
 import com.prowidesoftware.swift.model.MessageParty;
+import com.prowidesoftware.swift.model.Money;
 import com.prowidesoftware.swift.model.MxSwiftMessage;
 import com.prowidesoftware.swift.model.SwiftMessageUtils;
+import java.time.OffsetDateTime;
+import java.util.Calendar;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.w3c.dom.Element;
 
 class DefaultMxMetadataStrategyTest {
 
@@ -342,5 +347,148 @@ class DefaultMxMetadataStrategyTest {
         assertEquals("LEGACYSENDER", mx.getSender());
         assertNull(mx.getSenderScheme());
         assertEquals("BARCGB22XXX", mx.getReceiver());
+    }
+
+    private static final String CAMT054_RELATED_AGENT = "<Envelope xmlns=\"urn:swift:xsd:envelope\">"
+            + "<AppHdr xmlns=\"urn:iso:std:iso:20022:tech:xsd:head.001.001.02\">"
+            + "<Fr><FIId><FinInstnId><ClrSysMmbId><ClrSysId><Cd>USPID</Cd></ClrSysId><MmbId>9901</MmbId>"
+            + "</ClrSysMmbId></FinInstnId></FIId></Fr>"
+            + "<To><FIId><FinInstnId><ClrSysMmbId><ClrSysId><Cd>USPID</Cd></ClrSysId><MmbId>9902</MmbId>"
+            + "</ClrSysMmbId></FinInstnId></FIId></To>"
+            + "<BizMsgIdr>NTF1</BizMsgIdr><MsgDefIdr>camt.054.001.08</MsgDefIdr>"
+            + "<CreDt>2026-09-30T20:31:20Z</CreDt></AppHdr>"
+            + "<Document xmlns=\"urn:iso:std:iso:20022:tech:xsd:camt.054.001.08\"><BkToCstmrDbtCdtNtfctn>"
+            + "<GrpHdr><MsgId>NTF1</MsgId><CreDtTm>2026-09-30T20:31:20Z</CreDtTm></GrpHdr>"
+            + "<Ntfctn><Id>N1</Id><Acct><Id><Othr><Id>123</Id></Othr></Id></Acct>"
+            + "<Ntry><Amt Ccy=\"USD\">10.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts>"
+            + "<BkTxCd><Prtry><Cd>X</Cd></Prtry></BkTxCd><NtryDtls><TxDtls><RltdAgts>"
+            + "<InstgAgt><FinInstnId><ClrSysMmbId><ClrSysId><Cd>USABA</Cd></ClrSysId><MmbId>026099817</MmbId>"
+            + "</ClrSysMmbId></FinInstnId></InstgAgt>"
+            + "<InstdAgt><FinInstnId><ClrSysMmbId><ClrSysId><Cd>USABA</Cd></ClrSysId><MmbId>121099631</MmbId>"
+            + "</ClrSysMmbId></FinInstnId></InstdAgt>"
+            + "</RltdAgts></TxDtls></NtryDtls></Ntry></Ntfctn></BkToCstmrDbtCdtNtfctn></Document></Envelope>";
+
+    @Test
+    void clearingMemberIdentificationIgnoresTheAgentsOfASingleTransaction() {
+        // the related agents of a camt entry are counterparties of one booked transaction, not the message parties
+        MxSwiftMessage mx = new MxSwiftMessage(
+                CAMT054_RELATED_AGENT, new DefaultMxMetadataStrategy().setClearingMemberIdentification(true));
+        assertEquals("camt.054.001.08", mx.getIdentifier());
+        assertEquals(MessageParty.of("USPID", "9901"), mx.senderParty());
+        assertEquals(MessageParty.of("USPID", "9902"), mx.receiverParty());
+    }
+
+    @Test
+    void clearingMemberIdentificationDoesNotOutliveAnUpdate() {
+        DefaultMxMetadataStrategy memberStrategy =
+                new DefaultMxMetadataStrategy().setClearingMemberIdentification(true);
+
+        // updated with the default strategy, which does not extract member identifications
+        MxSwiftMessage mx = new MxSwiftMessage(FEDWIRE_PACS008, memberStrategy);
+        assertEquals("USABA", mx.getSenderScheme());
+        mx.updateFromXML(FEDWIRE_PACS008);
+        assertNull(mx.getSender());
+        assertNull(mx.getSenderScheme());
+        assertNull(mx.getReceiver());
+        assertNull(mx.getReceiverScheme());
+
+        // updated to a message whose member identification is not usable
+        mx = new MxSwiftMessage(FEDWIRE_PACS008, memberStrategy);
+        mx.updateFromXML(FEDWIRE_PACS008.replace("026099817", "0260998170000"), null, memberStrategy);
+        assertNull(mx.getSender());
+        assertNull(mx.getSenderScheme());
+        assertEquals(MessageParty.of("USABA", "121099631"), mx.receiverParty());
+
+        // updated to a version with no model class, where the strategy cannot run
+        mx = new MxSwiftMessage(FEDWIRE_PACS008, memberStrategy);
+        mx.updateFromXML(FEDWIRE_PACS008.replace("pacs.008.001.08", "pacs.008.001.99"), null, memberStrategy);
+        assertNull(mx.getSender());
+        assertNull(mx.getSenderScheme());
+        assertNull(mx.getReceiver());
+        assertNull(mx.getReceiverScheme());
+
+        // a BIC sender is replaced as before
+        mx = new MxSwiftMessage(FEDWIRE_PACS008, memberStrategy);
+        mx.updateFromXML(BIC_PACS008, null, memberStrategy);
+        assertEquals(MessageParty.bic("DEMOUS33XXX"), mx.senderParty());
+        assertEquals(MessageParty.bic("BARCGB22XXX"), mx.receiverParty());
+    }
+
+    @Test
+    void subTypeOfACustomStrategyIsTheSameWithAndWithoutModel() {
+        MessageMetadataStrategy custom = new MessageMetadataStrategy() {
+            @Override
+            public Optional<String> reference(AbstractMessage message) {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<Money> amount(AbstractMessage message) {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<Calendar> valueDate(AbstractMessage message) {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<Calendar> tradeDate(AbstractMessage message) {
+                return Optional.empty();
+            }
+        };
+        assertNull(new MxSwiftMessage(BIC_PACS008, custom).getSubType());
+        assertNull(new MxSwiftMessage(BIC_PACS008.replace("pacs.008.001.08", "pacs.008.001.99"), custom).getSubType());
+    }
+
+    @Test
+    void clearingMemberIdentificationWithAHeaderThatCannotBeMarshalled() {
+        AbstractMX mx = AbstractMX.parse(chipsPacs002(
+                "<ClrSysId><Cd>USPID</Cd></ClrSysId><MmbId>9901</MmbId>",
+                "<ClrSysId><Cd>USPID</Cd></ClrSysId><MmbId>9902</MmbId>"));
+        assertNotNull(mx);
+        mx.setAppHdr(new AppHdr() {
+            public String from() {
+                return null;
+            }
+
+            public String to() {
+                return null;
+            }
+
+            public String reference() {
+                return null;
+            }
+
+            public String messageName() {
+                return null;
+            }
+
+            public String serviceName() {
+                return null;
+            }
+
+            public boolean duplicate() {
+                return false;
+            }
+
+            public OffsetDateTime creationDate() {
+                return null;
+            }
+
+            public void setCreationDate(boolean overwrite) {}
+
+            public String xml(MxWriteParams params) {
+                // as AppHdr implementations do on an unexpected marshalling error
+                return null;
+            }
+
+            public Element element() {
+                return null;
+            }
+        });
+        DefaultMxMetadataStrategy strategy = new DefaultMxMetadataStrategy().setClearingMemberIdentification(true);
+        assertEquals(Optional.empty(), strategy.senderParty(mx));
+        assertEquals(Optional.empty(), strategy.receiverParty(mx));
     }
 }

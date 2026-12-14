@@ -380,6 +380,7 @@ public class MxSwiftMessage extends AbstractSwiftMessage {
      * not have them, and the identification attributes from the identifier.
      */
     private void extractMetadata(MxId identifier, AppHdr headerModel, MxNode parsedMessage) {
+        clearMemberIdentifiedParties();
         if (headerModel == null || !extractMetadata(headerModel)) {
             extractMetadata(parsedMessage);
         }
@@ -664,7 +665,22 @@ public class MxSwiftMessage extends AbstractSwiftMessage {
         final String lenientXml = lenientMessage();
         MxNode parsedMessage = MxNode.parse(lenientXml);
         extractUetr(parsedMessage);
+        clearMemberIdentifiedParties();
         applyStrategy(lenientXml, getAppHdr(), strategy);
+    }
+
+    /**
+     * Clears the sender and the receiver identified by a scheme, that is by a clearing system member identification
+     * that only a strategy sets, so it never outlives a change of the message or of the strategy: it is set again
+     * when the strategy still finds it. A BIC sender or receiver is kept, as in previous versions.
+     */
+    private void clearMemberIdentifiedParties() {
+        if (getSenderScheme() != null) {
+            updateSender(null);
+        }
+        if (getReceiverScheme() != null) {
+            updateReceiver(null);
+        }
     }
 
     /**
@@ -691,9 +707,13 @@ public class MxSwiftMessage extends AbstractSwiftMessage {
         AbstractMX mx = MxReadImpl.parseDocument(lenientXml, mxId, params);
 
         if (mx == null) {
-            // could not parse the XML into a message model, so the strategy cannot run. The sub-type is taken from
-            // the header and cleared when there is none, so it never outlives a change of the message
-            setSubType(header != null ? StringUtils.trimToNull(header.serviceName()) : null);
+            // could not parse the XML into a message model, so the strategy cannot run. The sub-type is the one the
+            // default strategy extracts, the business service of the header, and cleared for a custom strategy as when
+            // its subType returns empty, so both paths agree and it never outlives a change of the message
+            setSubType(
+                    strategy instanceof DefaultMxMetadataStrategy && header != null
+                            ? StringUtils.trimToNull(header.serviceName())
+                            : null);
             return;
         }
         mx.setAppHdr(header);

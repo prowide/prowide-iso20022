@@ -25,7 +25,9 @@ import java.math.BigDecimal;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
+import java.util.Collections;
 import java.util.Date;
+import java.util.List;
 import java.util.Optional;
 import java.util.logging.Logger;
 import org.apache.commons.lang3.StringUtils;
@@ -159,7 +161,9 @@ public class DefaultMxMetadataStrategy implements MessageMetadataStrategy {
         }
         MessageParty member = clearingMember(agent);
         if (member == null && header != null) {
-            MxNode headerNode = MxNode.parse(header.xml());
+            // xml() returns null when the header cannot be marshalled, the member identification is then not used
+            String headerXml = header.xml();
+            MxNode headerNode = headerXml != null ? MxNode.parse(headerXml) : null;
             MxNode party = headerNode != null ? headerNode.findFirst(sender ? "./Fr/FIId" : "./To/FIId") : null;
             member = clearingMember(party);
         }
@@ -167,25 +171,32 @@ public class DefaultMxMetadataStrategy implements MessageMetadataStrategy {
     }
 
     /**
-     * Depth-first search of the first agent element with the given name that is identified, by a BIC or by a
-     * usable member identification
+     * First agent element with the given name that is identified, by a BIC or by a usable member identification,
+     * searched only at message level: as a direct child of the group header or of a top-level block of the message,
+     * such as the transaction of a pacs message. Agents nested deeper, such as the related agents of a camt entry,
+     * belong to a single transaction and never identify the sender or receiver of the message.
      */
     private static MxNode firstIdentifiedAgent(MxNode node, String agentName) {
-        if (node == null) {
+        // the tree is rooted at the Document, or above it when parsed from the serialized message
+        MxNode document = node != null ? node.findFirstByName("Document") : null;
+        if (document == null) {
             return null;
         }
-        if (agentName.equals(node.getLocalName())) {
-            return hasBic(node) || clearingMember(node) != null ? node : null;
-        }
-        if (node.getChildren() != null) {
-            for (MxNode child : node.getChildren()) {
-                MxNode found = firstIdentifiedAgent(child, agentName);
-                if (found != null) {
-                    return found;
+        for (MxNode message : children(document)) {
+            // the message element, such as FIToFICstmrCdtTrf, holding the group header and the transactions
+            for (MxNode block : children(message)) {
+                for (MxNode agent : children(block)) {
+                    if (agentName.equals(agent.getLocalName()) && (hasBic(agent) || clearingMember(agent) != null)) {
+                        return agent;
+                    }
                 }
             }
         }
         return null;
+    }
+
+    private static List<MxNode> children(MxNode node) {
+        return node.getChildren() != null ? node.getChildren() : Collections.emptyList();
     }
 
     /**
