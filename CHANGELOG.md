@@ -2,6 +2,7 @@
 
 ### 10.4.2 - SNAPSHOT
   * Perf: MxSwiftMessage parses the AppHdr once per message instead of three times and hands a model-built message to the metadata strategy without re-serializing it; an AppHdr without namespace is now found when the XML declaration is invalid
+  * Updated apache-commons-lang3 from 3.20.0 to 3.22.0
 
 ### 10.4.1 - October 2026
   * (PW-3610) Feat: XML serialization now accepts `xsd:any` content (e.g. `SplmtryData/Envlp`, AppHdr `Sgntr`) given as the raw XML string of `toJson()`, as left when the JSON is read without `fromJson()`
