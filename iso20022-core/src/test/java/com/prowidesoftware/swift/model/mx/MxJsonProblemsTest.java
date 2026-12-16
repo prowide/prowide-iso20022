@@ -27,13 +27,19 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
+import com.prowidesoftware.swift.model.mx.dic.InvestigationStatus2Choice;
 import com.prowidesoftware.swift.model.mx.dic.ModificationRejection2Code;
+import com.prowidesoftware.swift.model.mx.dic.ResolutionOfInvestigationV03;
 import com.prowidesoftware.swift.utils.Lib;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.w3c.dom.Element;
 
@@ -301,6 +307,71 @@ class MxJsonProblemsTest {
         assertThat(plain.getRsltnOfInvstgtn().getCxlDtls()).hasSize(1).doesNotContainNull();
         assertThat(reported.getRsltnOfInvstgtn().getCxlDtls()).hasSize(1).doesNotContainNull();
         assertThat(reported.message()).isEqualTo(plain.message());
+    }
+
+    @Test
+    void invalidCodeInsideList_isLeftOutByTheReadOfTheMessageClass() {
+        String json = "{\"identifier\":\"camt.029.001.03\",\"rsltnOfInvstgtn\":{\"sts\":{\"rjctdMod\":"
+                + "[\"UM_01\",\"BAD\",null]}}}";
+        assertThat(rejectedModifications(MxCamt02900103.fromJson(json)))
+                .containsExactly(ModificationRejection2Code.UM_01);
+    }
+
+    @Test
+    void nullInsideListOfMessageBuiltByTheCaller_isKept() {
+        MxCamt02900103 mx = new MxCamt02900103()
+                .setRsltnOfInvstgtn(new ResolutionOfInvestigationV03().setSts(new InvestigationStatus2Choice()));
+        rejectedModifications(mx).add(ModificationRejection2Code.UM_01);
+        rejectedModifications(mx).add(null);
+        // the repair that runs when the serialization fails must not change the lists of the caller
+        WildcardElementRepair.repair(mx);
+        assertThat(rejectedModifications(mx)).containsExactly(ModificationRejection2Code.UM_01, null);
+        WildcardElementRepair.repairJsonRead(mx);
+        assertThat(rejectedModifications(mx)).containsExactly(ModificationRejection2Code.UM_01);
+    }
+
+    @Test
+    void decimalsInsideBinaryContent_areReported() {
+        String json = "{\"identifier\":\"admi.014.001.02\",\"dlvryStsNtfctn\":{\"orgnlMsgCntt\":[1.9,2,\"3\",-7.5]}}";
+        AbstractMX mx = AbstractMX.fromJson(json, problems);
+        assertThat(problems).hasSize(2);
+        assertProblem(0, INVALID_VALUE, "$.dlvryStsNtfctn.orgnlMsgCntt[0]", "1.9", "byte");
+        assertProblem(1, INVALID_VALUE, "$.dlvryStsNtfctn.orgnlMsgCntt[3]", "-7.5", "byte");
+        assertThat(mx.message()).isEqualTo(AbstractMX.fromJson(json).message());
+    }
+
+    @Test
+    void binaryContentThatDoesNotFit_isReported() {
+        String json = "{\"identifier\":\"admi.014.001.02\",\"dlvryStsNtfctn\":{\"orgnlMsgCntt\":[1,300]}}";
+        AbstractMX.fromJson(json, problems);
+        assertThat(problems).hasSize(1);
+        assertProblem(0, INVALID_VALUE, "$.dlvryStsNtfctn.orgnlMsgCntt", "[1,300]", "byte[]");
+    }
+
+    @Test
+    void concurrentReads_reportTheirOwnProblems() throws Exception {
+        ExecutorService executor = Executors.newFixedThreadPool(8);
+        try {
+            List<Future<String>> results = new ArrayList<>();
+            for (int i = 0; i < 400; i++) {
+                String code = "BAD" + i;
+                JsonObject json = camt004();
+                at(json, BALANCE).addProperty("sts", code);
+                String text = json.toString();
+                results.add(executor.submit(() -> {
+                    List<MxJsonProblem> own = new ArrayList<>();
+                    AbstractMX.fromJson(text, own);
+                    // a read without report in the same thread must not use the report of the previous one
+                    AbstractMX.fromJson(text);
+                    return own.size() + " " + own.get(0).getValue();
+                }));
+            }
+            for (int i = 0; i < results.size(); i++) {
+                assertThat(results.get(i).get(30, TimeUnit.SECONDS)).isEqualTo("1 \"BAD" + i + "\"");
+            }
+        } finally {
+            executor.shutdownNow();
+        }
     }
 
     @Test
@@ -576,7 +647,10 @@ class MxJsonProblemsTest {
                 MxCamt05300107.parse(Lib.readResource("camt.053.001.07.xml")),
                 MxPacs00800107.parse(Lib.readResource("pacs.008.001.07.xml")),
                 MxPacs00900107.parse(Lib.readResource("pacs.009.001.07.xml")),
-                MxPacs00200108.parse(Lib.readResource(PACS_002)));
+                MxPacs00200108.parse(Lib.readResource(PACS_002)),
+                // binary content
+                AbstractMX.fromJson(
+                        "{\"identifier\":\"admi.014.001.02\",\"dlvryStsNtfctn\":{\"orgnlMsgCntt\":[1,2,3]}}"));
     }
 
     private void assertLossesAreReported(JsonObject input, String broken) {

@@ -190,6 +190,8 @@ final class MxJsonProblemReporter implements TypeAdapterFactory {
         } else if (value instanceof Integer && !isInteger(json)) {
             // Gson drops the decimals and the digits that do not fit
             report.add(Kind.INVALID_VALUE, json, type);
+        } else if (raw == byte[].class && json.isJsonArray()) {
+            reportDecimals(report, json.getAsJsonArray());
         } else if (DATE_PROPERTIES.containsKey(raw)) {
             final JsonObject date = json.getAsJsonObject();
             final boolean legacy = raw == OffsetDateTime.class && !date.has("dateTime");
@@ -210,6 +212,21 @@ final class MxJsonProblemReporter implements TypeAdapterFactory {
             return true;
         } catch (ArithmeticException | NumberFormatException e) {
             return false;
+        }
+    }
+
+    /**
+     * Reports the items of binary content that are not a whole number, since Gson drops their decimals. The items that
+     * do not fit in a byte make the whole value fail and are reported with it.
+     */
+    private static void reportDecimals(final Report report, final JsonArray bytes) {
+        int index = 0;
+        for (JsonElement item : bytes) {
+            final int mark = report.enterIndex(index++);
+            if (item.isJsonPrimitive() && !isInteger(item)) {
+                report.add(Kind.INVALID_VALUE, item, byte.class);
+            }
+            report.exit(mark);
         }
     }
 

@@ -226,6 +226,8 @@ public abstract class AbstractMX extends AbstractMessage implements JsonSerializ
      *
      * <p>When {@link #fromJson(String)} can read the JSON, both methods return the same message. When it would throw an
      * exception because of an invalid value, this method reports the value, leaves the element unset and continues.
+     * The only difference is the content of an {@code xsd:any} element that is not an XML element, such as an empty text or
+     * a number: {@link #fromJson(String)} may keep it in the message, while this method reports it and leaves it unset.
      *
      * <p>An exception is still thrown when there is no message to return: the JSON syntax is malformed, or the
      * {@code identifier} is missing or is not a supported message type.
