@@ -1,6 +1,8 @@
 # Prowide ISO 20022 - CHANGELOG
 
 ### 10.4.2 - SNAPSHOT
+  * (PWUS-40) Feat: `AbstractMX.fromJson(String, List<MxJsonProblem>)` reports the invalid codes, unknown properties and invalid values found in the JSON instead of dropping them; the JSON conversion is also faster, reusing its Gson instances
+  * Fix: `AbstractMX.fromJson` failed with a NullPointerException when a list had a null item or an invalid code, the item is now left out of the list
   * Fix: the AppHdr and Document namespaces are found when they are declared on an enclosing element, such as an envelope, so `AbstractMX.parse` and `MxParseUtils.identifyMessage` recognize the message and the header is parsed with its own version
   * Perf: MxSwiftMessage parses the AppHdr once per message instead of three times and hands a model-built message to the metadata strategy without re-serializing it; an AppHdr without namespace is now found when the XML declaration is invalid
   * Updated apache-commons-lang3 from 3.20.0 to 3.22.0

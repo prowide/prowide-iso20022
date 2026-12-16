@@ -66,6 +66,14 @@ import org.w3c.dom.ls.LSSerializer;
 public abstract class AbstractMX extends AbstractMessage implements JsonSerializable {
     public static final String DOCUMENT_LOCALNAME = "Document";
     private static final Logger log = Logger.getLogger(AbstractMX.class.getName());
+
+    // Gson is thread-safe and caches the adapters of each model class, creating one per call repeats all the reflection
+    private static final Gson GSON =
+            gsonBuilder(new OffsetDateTimeJsonAdapter()).create();
+    private static final Gson GSON_V9 = gsonBuilder(new V9DateTimeJsonAdapter()).create();
+    private static final Gson GSON_REPORTING = gsonBuilder(new OffsetDateTimeJsonAdapter())
+            .registerTypeAdapterFactory(new MxJsonProblemReporter())
+            .create();
     /**
      * @deprecated the default root element for the custom envelope is now defined in {@link EnvelopeType#CUSTOM}
      */
@@ -190,9 +198,8 @@ public abstract class AbstractMX extends AbstractMessage implements JsonSerializ
      * @since 7.10.3
      */
     protected static <T> T fromJson(String json, Class<T> classOfT) {
-        final Gson gson = getGsonBuilderWithV10Adapters();
-        T parsed = gson.fromJson(json, classOfT);
-        WildcardElementRepair.repair(parsed);
+        T parsed = GSON.fromJson(json, classOfT);
+        WildcardElementRepair.repairJsonRead(parsed);
         return parsed;
     }
 
@@ -204,10 +211,53 @@ public abstract class AbstractMX extends AbstractMessage implements JsonSerializ
      * @since 7.10.3
      */
     public static AbstractMX fromJson(String json) {
-        final Gson gson = getGsonBuilderWithV10Adapters();
-        AbstractMX mx = gson.fromJson(json, AbstractMX.class);
-        WildcardElementRepair.repair(mx);
+        AbstractMX mx = GSON.fromJson(json, AbstractMX.class);
+        WildcardElementRepair.repairJsonRead(mx);
         return mx;
+    }
+
+    /**
+     * Creates an MX message from its JSON representation, reporting the content that does not fit the message model.
+     *
+     * <p>{@link #fromJson(String)} drops the invalid codes, the unknown properties and the malformed date-times without
+     * notice, and throws an exception on other invalid values, such as a text in an amount. This method reads as much of
+     * the message as possible and adds a problem to the list for each piece of content that does not fit the model, in
+     * the order of the JSON and for both the header and the document. If no problem was added, nothing was dropped.
+     *
+     * <p>When {@link #fromJson(String)} can read the JSON, both methods return the same message. When it would throw an
+     * exception because of an invalid value, this method reports the value, leaves the element unset and continues.
+     *
+     * <p>An exception is still thrown when there is no message to return: the JSON syntax is malformed, or the
+     * {@code identifier} is missing or is not a supported message type.
+     *
+     * <p>An item of a list that is reported is left out of the list, as {@link #fromJson(String)} does with an invalid
+     * code.
+     *
+     * <p>A JSON {@code null} is not reported since there is no content to lose. If a property is repeated in the same
+     * object the last one is used and the others are not reported.
+     *
+     * <p>The message is an instance of the class for the {@code identifier} in this package, so it can be cast to it:
+     * <pre>{@code
+     * List<MxJsonProblem> problems = new ArrayList<>();
+     * MxCamt00400110 mx = (MxCamt00400110) AbstractMX.fromJson(json, problems);
+     * }</pre>
+     * The restricted models in other packages, such as CBPR+, share the identifier with the ISO message and are never
+     * returned.
+     *
+     * <p>This only checks that the content fits the model. It does not replace the validation of the message.
+     *
+     * <p>It takes about twice as long as {@link #fromJson(String)}, which is not affected by this report.
+     *
+     * @param json     a JSON representation of an MX message
+     * @param problems the list where the problems are added, it is never cleared
+     * @return a specific deserialized MX message object, for example MxPain00100108
+     * @throws NullPointerException if the list is null
+     * @see MxJsonProblem
+     * @since 10.4.2
+     */
+    public static AbstractMX fromJson(String json, List<MxJsonProblem> problems) {
+        Objects.requireNonNull(problems, "The list of problems cannot be null");
+        return MxJsonProblemReporter.reporting(problems, () -> GSON_REPORTING.fromJson(json, AbstractMX.class));
     }
 
     /**
@@ -224,9 +274,8 @@ public abstract class AbstractMX extends AbstractMessage implements JsonSerializ
      * @since 10.1.8
      */
     protected static <T> T fromJsonV9(String json, Class<T> classOfT) {
-        final Gson gson = getGsonBuilderWithV9Adapters();
-        T parsed = gson.fromJson(json, classOfT);
-        WildcardElementRepair.repair(parsed);
+        T parsed = GSON_V9.fromJson(json, classOfT);
+        WildcardElementRepair.repairJsonRead(parsed);
         return parsed;
     }
 
@@ -242,9 +291,8 @@ public abstract class AbstractMX extends AbstractMessage implements JsonSerializ
      * @since 10.1.8
      */
     public static AbstractMX fromJsonV9(String json) {
-        final Gson gson = getGsonBuilderWithV9Adapters();
-        AbstractMX mx = gson.fromJson(json, AbstractMX.class);
-        WildcardElementRepair.repair(mx);
+        AbstractMX mx = GSON_V9.fromJson(json, AbstractMX.class);
+        WildcardElementRepair.repairJsonRead(mx);
         return mx;
     }
 
@@ -566,8 +614,7 @@ public abstract class AbstractMX extends AbstractMessage implements JsonSerializ
     @Override
     public String toJson() {
         // we use AbstractMX and not this.getClass() in order to force usage of the adapter
-        final Gson gson = getGsonBuilderWithV10Adapters();
-        return gson.toJson(this, AbstractMX.class);
+        return GSON.toJson(this, AbstractMX.class);
     }
 
     /**
@@ -580,12 +627,13 @@ public abstract class AbstractMX extends AbstractMessage implements JsonSerializ
      * @since 10.1.8
      */
     public String toJsonV9() {
-        final Gson gson = getGsonBuilderWithV9Adapters();
-        return gson.toJson(this, AbstractMX.class);
+        return GSON_V9.toJson(this, AbstractMX.class);
     }
 
-    private static GsonBuilder getGsonBuilderWithCustomAdapters() {
+    private static GsonBuilder gsonBuilder(final Object dateTimeAdapter) {
         return new GsonBuilder()
+                .setPrettyPrinting()
+                .registerTypeAdapter(OffsetDateTime.class, dateTimeAdapter)
                 .registerTypeAdapter(AbstractMX.class, new AbstractMXAdapter())
                 .registerTypeAdapter(OffsetTime.class, new OffsetTimeJsonAdapter())
                 .registerTypeAdapter(LocalDate.class, new LocalDateJsonAdapter())
@@ -596,22 +644,6 @@ public abstract class AbstractMX extends AbstractMessage implements JsonSerializ
                 // envelopes) as raw XML instead of an empty object; hierarchy registration is
                 // required because the runtime value is a concrete DOM impl, not Element itself
                 .registerTypeHierarchyAdapter(Element.class, new ElementJsonAdapter());
-    }
-
-    private static Gson getGsonBuilderWithV9Adapters() {
-        final Gson gson = getGsonBuilderWithCustomAdapters()
-                .registerTypeAdapter(OffsetDateTime.class, new V9DateTimeJsonAdapter())
-                .setPrettyPrinting()
-                .create();
-        return gson;
-    }
-
-    private static Gson getGsonBuilderWithV10Adapters() {
-        final Gson gson = getGsonBuilderWithCustomAdapters()
-                .registerTypeAdapter(OffsetDateTime.class, new OffsetDateTimeJsonAdapter())
-                .setPrettyPrinting()
-                .create();
-        return gson;
     }
 
     /**
