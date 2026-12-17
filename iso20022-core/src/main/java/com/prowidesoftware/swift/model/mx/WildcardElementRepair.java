@@ -27,6 +27,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.ListIterator;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
@@ -74,7 +75,26 @@ final class WildcardElementRepair {
         if (root == null) {
             return false;
         }
-        return walk(root, Collections.newSetFromMap(new IdentityHashMap<>()));
+        return walk(root, Collections.newSetFromMap(new IdentityHashMap<>()), false);
+    }
+
+    /**
+     * Same as {@link #repair(Object)} for a message just read from JSON, also removing the null items of its lists.
+     *
+     * <p>Gson adds a null item to a list for a JSON null and for a code that is not in the code list. A null is never
+     * a valid item of a model list and it is not written to the XML, so the item is left out as an invalid code in a
+     * single element is left unset. This is only done for the lists created by the JSON read, never for the ones of a
+     * message built by the caller.
+     *
+     * @param root the deserialized message (or any model object); null is ignored
+     * @return true if at least one wildcard value was restored
+     * @since 10.4.2
+     */
+    static boolean repairJsonRead(final Object root) {
+        if (root == null) {
+            return false;
+        }
+        return walk(root, Collections.newSetFromMap(new IdentityHashMap<>()), true);
     }
 
     /**
@@ -121,7 +141,7 @@ final class WildcardElementRepair {
         T marshal() throws JAXBException;
     }
 
-    private static boolean walk(final Object obj, final Set<Object> visited) {
+    private static boolean walk(final Object obj, final Set<Object> visited, final boolean removeNullItems) {
         if (obj == null || !visited.add(obj)) {
             return false;
         }
@@ -134,7 +154,7 @@ final class WildcardElementRepair {
             if (field.isAnnotationPresent(XmlAnyElement.class)) {
                 repaired |= repairWildcard(field, obj, value);
             } else {
-                repaired |= recurse(value, visited);
+                repaired |= recurse(value, visited, removeNullItems);
             }
         }
         return repaired;
@@ -191,14 +211,20 @@ final class WildcardElementRepair {
         return repaired;
     }
 
-    private static boolean recurse(final Object value, final Set<Object> visited) {
+    private static boolean recurse(final Object value, final Set<Object> visited, final boolean removeNullItems) {
         boolean repaired = false;
         if (value instanceof Collection) {
-            for (Object item : (Collection<?>) value) {
-                repaired |= recurse(item, visited);
+            final Collection<?> items = (Collection<?>) value;
+            if (removeNullItems) {
+                items.removeIf(Objects::isNull);
+            }
+            for (Object item : items) {
+                if (item != null) {
+                    repaired |= recurse(item, visited, removeNullItems);
+                }
             }
         } else if (isModelObject(value)) {
-            repaired = walk(value, visited);
+            repaired = walk(value, visited, removeNullItems);
         }
         return repaired;
     }
