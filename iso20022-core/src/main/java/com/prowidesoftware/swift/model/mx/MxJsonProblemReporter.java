@@ -72,7 +72,7 @@ import org.w3c.dom.Element;
  */
 final class MxJsonProblemReporter implements TypeAdapterFactory {
 
-    private static final String MODEL_PACKAGE = "com.prowidesoftware.swift.model.mx";
+    private static final String MODEL_PACKAGE = "com.prowidesoftware.swift.model.mx.";
     private static final ThreadLocal<Report> CURRENT = new ThreadLocal<>();
 
     /**
@@ -361,7 +361,8 @@ final class MxJsonProblemReporter implements TypeAdapterFactory {
                             && !Modifier.isTransient(field.getModifiers())
                             && !field.isSynthetic()) {
                         field.setAccessible(true);
-                        fields.put(field.getName(), field);
+                        // a field of a subclass hides the one with the same name in its superclass
+                        fields.putIfAbsent(field.getName(), field);
                     }
                 }
             }
