@@ -236,8 +236,20 @@ project(':iso20022-core') {
 	spotless {
 		java {
 			target '**/src/main/java/**/*.java', '**/src/test/java/**/*.java'
+			// contributed by an outside contributor without a Prowide copyright: keeps its original (absent) notice
+			targetExclude '**/swift/model/mx/AppHdrAdapter.java'
 			palantirJavaFormat()
 			licenseHeaderFile rootProject.file('gradle/license-header.txt')
+		}
+		// the java license step skips package-info.java; check those headers separately, keeping the package Javadoc
+		format 'packageInfo', {
+			target 'src/main/java/**/package-info.java', 'src/test/java/**/package-info.java'
+			licenseHeaderFile rootProject.file('gradle/license-header.txt'), '^(/\\*\\*|package )'
+		}
+		// the excluded contributed file is still formatted
+		format 'contributedJava', com.diffplug.gradle.spotless.JavaExtension, {
+			target 'src/main/java/com/prowidesoftware/swift/model/mx/AppHdrAdapter.java'
+			palantirJavaFormat()
 		}
 	}
 
