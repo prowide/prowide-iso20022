@@ -1,6 +1,9 @@
 # Prowide ISO 20022 - CHANGELOG
 
 ### 10.4.2 - SNAPSHOT
+  * (PWUS-40) Feat: `AbstractMX.fromJson(String, List<MxJsonProblem>)` reports the invalid codes, unknown properties and invalid values found in the JSON instead of dropping them
+  * Perf: `AbstractMX.toJson`, `toJsonV9`, `fromJson` and `fromJsonV9` reuse shared Gson instances instead of creating one per call, about 9 times faster on a small message
+  * Fix: `AbstractMX.fromJson` and `fromJsonV9` failed with a NullPointerException since 10.3.9 when a list had a null item or an invalid code, the item is now left out of the list
   * Fix: the AppHdr and Document namespaces are found when they are declared on an enclosing element, such as an envelope, so `AbstractMX.parse` and `MxParseUtils.identifyMessage` recognize the message and the header is parsed with its own version
   * Feat: `MxSwiftMessage` sets the new sub-type from the header business service; `DefaultMxMetadataStrategy.setClearingMemberIdentification` opts in to clearing member ids as sender and receiver, with their scheme, when the header has no BIC; 
   * Feat: `MxSwiftMessage.fromJson` takes created by and updated by from the status trail
