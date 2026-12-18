@@ -149,6 +149,20 @@ configure(subprojects.findAll {it.name.endsWith('-mx')}) {
 	javadoc.enabled = false
 }
 
+// Copyright header check only (no formatter) on the hand-written sources of the common types module.
+project(':model-common-types') {
+	apply plugin: 'com.diffplug.spotless'
+
+	spotless {
+		java {
+			target 'src/main/java/**/*.java'
+			licenseHeaderFile rootProject.file('gradle/license-header.txt')
+		}
+	}
+
+	test.finalizedBy(spotlessCheck)
+}
+
 project(':iso20022-core') {
 	dependencies {
 		// included build
@@ -223,6 +237,7 @@ project(':iso20022-core') {
 		java {
 			target '**/src/main/java/**/*.java', '**/src/test/java/**/*.java'
 			palantirJavaFormat()
+			licenseHeaderFile rootProject.file('gradle/license-header.txt')
 		}
 	}
 
