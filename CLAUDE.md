@@ -61,7 +61,7 @@ Output: `build/docs/javadoc/`
 ./gradlew spotlessCheck
 ./gradlew spotlessApply
 ```
-Only applies to `iso20022-core` module.
+Formats `iso20022-core` and checks the copyright header (`gradle/license-header.txt`) of its sources; in `model-common-types` it checks only the header. Generated sources are never touched.
 
 ## Architecture
 
