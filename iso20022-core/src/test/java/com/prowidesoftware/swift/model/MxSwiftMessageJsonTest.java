@@ -32,6 +32,20 @@ import org.junit.jupiter.api.Test;
 public class MxSwiftMessageJsonTest {
 
     @Test
+    public void testCreatedByAndUpdatedByAreReadFromTheStatusTrail() {
+        MxSwiftMessage mx = new MxSwiftMessage();
+        mx.addStatus(new SwiftMessageStatusInfo("loaded", "alice", "LOADED"));
+        mx.addStatus(new SwiftMessageStatusInfo("verified", "bob", "VERIFIED"));
+        JsonObject tampered = JsonParser.parseString(mx.toJson()).getAsJsonObject();
+        tampered.addProperty("createdBy", "mallory");
+        tampered.addProperty("updatedBy", "mallory");
+
+        MxSwiftMessage read = MxSwiftMessage.fromJson(tampered.toString());
+        assertEquals("alice", read.getCreatedBy());
+        assertEquals("bob", read.getUpdatedBy());
+    }
+
+    @Test
     public void testMxSwiftMessageToJson() {
         String xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
                 + "<message>"
