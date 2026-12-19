@@ -9,7 +9,7 @@
   * Feat: `MxSwiftMessage.fromJson` takes created by and updated by from the status trail
   * Perf: `AbstractMX` JSON conversions (`toJson`, `fromJson` and their V9 variants) reuse shared Gson instances, about 9x faster on small messages
   * Perf: `MxSwiftMessage` parses the AppHdr once instead of three times and no longer re-serializes a model-built message for the metadata strategy
-   * Updated pw-swift-core dependency from SRU2025-10.3.20 to SRU2025-10.3.21 and commons-lang3 from 3.21.0 to 3.22.0  
+  * Updated pw-swift-core dependency from SRU2025-10.3.20 to SRU2025-10.3.21 and commons-lang3 from 3.21.0 to 3.22.0  
 
 ### 10.4.1 - October 2026
   * (PW-3610) Feat: XML serialization now accepts `xsd:any` content (e.g. `SplmtryData/Envlp`, AppHdr `Sgntr`) given as the raw XML string of `toJson()`, as left when the JSON is read without `fromJson()`
