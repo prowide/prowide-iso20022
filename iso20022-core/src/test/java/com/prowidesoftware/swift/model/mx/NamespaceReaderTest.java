@@ -1,5 +1,6 @@
 /*
- * Copyright 2006-2023 Prowide
+ * Copyright 2006 Prowide
+ * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -52,6 +53,32 @@ public class NamespaceReaderTest {
         namespace = NamespaceReader.findAppHdrNamespace(xml);
         assertTrue(namespace.isPresent());
         assertEquals("urn:iso:std:iso:20022:tech:xsd:head.001.001.01", namespace.get());
+    }
+
+    /**
+     * The namespaces can be declared in an ancestor element instead of in the AppHdr and Document themselves, for
+     * example an envelope declaring all the prefixes in its root element
+     */
+    @Test
+    public void testFindNamespaceDeclaredInAncestor() {
+        final String xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+                + "<message xmlns:h=\"urn:iso:std:iso:20022:tech:xsd:head.001.001.01\""
+                + " xmlns:Doc=\"urn:swift:xsd:camt.003.001.04\">"
+                + "<h:AppHdr><h:From></h:From></h:AppHdr>"
+                + "<Doc:Document></Doc:Document>"
+                + "</message>";
+        assertEquals(
+                "urn:swift:xsd:camt.003.001.04",
+                NamespaceReader.findDocumentNamespace(xml).orElse(null));
+        assertEquals(
+                "urn:iso:std:iso:20022:tech:xsd:head.001.001.01",
+                NamespaceReader.findAppHdrNamespace(xml).orElse(null));
+
+        // default namespace declared in the parent element
+        final String xml2 = "<message xmlns=\"urn:swift:xsd:camt.003.001.04\"><Document></Document></message>";
+        assertEquals(
+                "urn:swift:xsd:camt.003.001.04",
+                NamespaceReader.findDocumentNamespace(xml2).orElse(null));
     }
 
     @Test

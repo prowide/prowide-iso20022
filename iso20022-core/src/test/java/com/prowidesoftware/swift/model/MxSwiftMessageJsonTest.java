@@ -1,5 +1,6 @@
 /*
- * Copyright 2006-2023 Prowide
+ * Copyright 2006 Prowide
+ * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -29,6 +30,20 @@ import org.junit.jupiter.api.Test;
  * Tests for JSON API in MxSwiftMessage
  */
 public class MxSwiftMessageJsonTest {
+
+    @Test
+    public void testCreatedByAndUpdatedByAreReadFromTheStatusTrail() {
+        MxSwiftMessage mx = new MxSwiftMessage();
+        mx.addStatus(new SwiftMessageStatusInfo("loaded", "alice", "LOADED"));
+        mx.addStatus(new SwiftMessageStatusInfo("verified", "bob", "VERIFIED"));
+        JsonObject tampered = JsonParser.parseString(mx.toJson()).getAsJsonObject();
+        tampered.addProperty("createdBy", "mallory");
+        tampered.addProperty("updatedBy", "mallory");
+
+        MxSwiftMessage read = MxSwiftMessage.fromJson(tampered.toString());
+        assertEquals("alice", read.getCreatedBy());
+        assertEquals("bob", read.getUpdatedBy());
+    }
 
     @Test
     public void testMxSwiftMessageToJson() {

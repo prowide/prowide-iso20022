@@ -22,8 +22,8 @@ group 'com.prowidesoftware'
 
 project.ext {
 	SRU = 'SRU2026'
-    prowideCoreVersion = 'SRU2026-10.4.5'
-	commonsLangVersion = '3.21.0'
+	prowideCoreVersion = 'SRU2026-10.4.5'
+	commonsLangVersion = '3.22.0'
 	gsonVersion = '2.15.0'
 	jaxbVersion = '4.0.6'
 	jakartaPersistenceVersion = '3.1.0' // jakarta 3.1 is Jakarta EE 10, jakarta 3.2 would imply migration to Jakarta EE 11
@@ -149,6 +149,20 @@ configure(subprojects.findAll {it.name.endsWith('-mx')}) {
 	javadoc.enabled = false
 }
 
+// Copyright header check only (no formatter) on the hand-written sources of the common types module.
+project(':model-common-types') {
+	apply plugin: 'com.diffplug.spotless'
+
+	spotless {
+		java {
+			target 'src/main/java/**/*.java'
+			licenseHeaderFile rootProject.file('gradle/license-header.txt')
+		}
+	}
+
+	test.finalizedBy(spotlessCheck)
+}
+
 project(':iso20022-core') {
 	dependencies {
 		// included build
@@ -162,7 +176,7 @@ project(':iso20022-core') {
 
 		testImplementation "jakarta.persistence:jakarta.persistence-api:${jakartaPersistenceVersion}"
 		testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
-		testImplementation 'com.google.guava:guava:33.7.2-jre'
+		testImplementation 'com.google.guava:guava:33.8.0-jre'
 		testImplementation 'org.assertj:assertj-core:3.27.7'
 		testImplementation 'org.xmlunit:xmlunit-core:2.14.0'
 		testImplementation 'org.xmlunit:xmlunit-matchers:2.14.0'
@@ -222,6 +236,19 @@ project(':iso20022-core') {
 	spotless {
 		java {
 			target '**/src/main/java/**/*.java', '**/src/test/java/**/*.java'
+			// contributed by an outside contributor without a Prowide copyright: keeps its original (absent) notice
+			targetExclude '**/swift/model/mx/AppHdrAdapter.java'
+			palantirJavaFormat()
+			licenseHeaderFile rootProject.file('gradle/license-header.txt')
+		}
+		// the java license step skips package-info.java; check those headers separately, keeping the package Javadoc
+		format 'packageInfo', {
+			target 'src/main/java/**/package-info.java', 'src/test/java/**/package-info.java'
+			licenseHeaderFile rootProject.file('gradle/license-header.txt'), '^(/\\*\\*|package )'
+		}
+		// the excluded contributed file is still formatted
+		format 'contributedJava', com.diffplug.gradle.spotless.JavaExtension, {
+			target 'src/main/java/com/prowidesoftware/swift/model/mx/AppHdrAdapter.java'
 			palantirJavaFormat()
 		}
 	}

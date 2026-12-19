@@ -1,5 +1,6 @@
 /*
- * Copyright 2006-2023 Prowide
+ * Copyright 2006 Prowide
+ * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -234,6 +235,9 @@ public class MxSwiftMessage extends AbstractSwiftMessage {
      * {@code schemaVersion >= }{@value #ONE_BASED_MONTH_MIN_VERSION} are interpreted with the
      * new 1-based month format produced by the current {@code toJson()}.
      *
+     * <p>The created by and updated by attributes are taken from the status trail, not from the JSON, see
+     * {@link AbstractSwiftMessage#setUsersFromStatusTrail()}.
+     *
      * @param json the JSON representation of the message
      * @return deserialized message object
      * @see #toJson()
@@ -245,7 +249,11 @@ public class MxSwiftMessage extends AbstractSwiftMessage {
         if (element.isJsonObject() && hasNewCalendarFormat(element.getAsJsonObject())) {
             builder.registerTypeHierarchyAdapter(Calendar.class, CalendarTypeAdapter.INSTANCE);
         }
-        return builder.create().fromJson(element, MxSwiftMessage.class);
+        final MxSwiftMessage message = builder.create().fromJson(element, MxSwiftMessage.class);
+        if (message != null) {
+            message.setUsersFromStatusTrail();
+        }
+        return message;
     }
 
     /**
@@ -373,6 +381,7 @@ public class MxSwiftMessage extends AbstractSwiftMessage {
      * not have them, and the identification attributes from the identifier.
      */
     private void extractMetadata(MxId identifier, AppHdr headerModel, MxNode parsedMessage) {
+        clearMemberIdentifiedParties();
         if (headerModel == null || !extractMetadata(headerModel)) {
             extractMetadata(parsedMessage);
         }
@@ -397,12 +406,14 @@ public class MxSwiftMessage extends AbstractSwiftMessage {
             final String from = h.from();
             if (from != null) {
                 super.sender = bic11(from);
+                setSenderScheme(null);
                 updated = true;
             }
 
             final String to = h.to();
             if (to != null) {
                 super.receiver = bic11(to);
+                setReceiverScheme(null);
                 updated = true;
             }
         }
@@ -421,11 +432,13 @@ public class MxSwiftMessage extends AbstractSwiftMessage {
             MxNode senderBic = groupHeader.findFirst("./InstgAgt/FinInstnId/BIC");
             if (senderBic != null) {
                 sender = bic11(senderBic.getValue());
+                setSenderScheme(null);
                 updated = true;
             }
             MxNode receiverBic = groupHeader.findFirst("./InstdAgt/FinInstnId/BIC");
             if (receiverBic != null) {
                 receiver = bic11(receiverBic.getValue());
+                setReceiverScheme(null);
                 updated = true;
             }
         }
@@ -439,6 +452,7 @@ public class MxSwiftMessage extends AbstractSwiftMessage {
                     if (requestorBicString != null) {
                         BIC requestorBic = new BIC(requestorBicString);
                         sender = requestorBic.getBic11();
+                        setSenderScheme(null);
                         updated = true;
                     }
                 }
@@ -449,6 +463,7 @@ public class MxSwiftMessage extends AbstractSwiftMessage {
                     if (responderBICString != null) {
                         BIC responderBIC = new BIC(responderBICString);
                         receiver = responderBIC.getBic11();
+                        setReceiverScheme(null);
                         updated = true;
                     }
                 }
@@ -651,7 +666,22 @@ public class MxSwiftMessage extends AbstractSwiftMessage {
         final String lenientXml = lenientMessage();
         MxNode parsedMessage = MxNode.parse(lenientXml);
         extractUetr(parsedMessage);
+        clearMemberIdentifiedParties();
         applyStrategy(lenientXml, getAppHdr(), strategy);
+    }
+
+    /**
+     * Clears the sender and the receiver identified by a scheme, that is by a clearing system member identification
+     * that only a strategy sets, so it never outlives a change of the message or of the strategy: it is set again
+     * when the strategy still finds it. A BIC sender or receiver is kept, as in previous versions.
+     */
+    private void clearMemberIdentifiedParties() {
+        if (getSenderScheme() != null) {
+            updateSender(null);
+        }
+        if (getReceiverScheme() != null) {
+            updateReceiver(null);
+        }
     }
 
     /**
@@ -678,7 +708,13 @@ public class MxSwiftMessage extends AbstractSwiftMessage {
         AbstractMX mx = MxReadImpl.parseDocument(lenientXml, mxId, params);
 
         if (mx == null) {
-            // could not parse the XML into a message model
+            // could not parse the XML into a message model, so the strategy cannot run. The sub-type is the one the
+            // default strategy extracts, the business service of the header, and cleared for a custom strategy as when
+            // its subType returns empty, so both paths agree and it never outlives a change of the message
+            setSubType(
+                    strategy instanceof DefaultMxMetadataStrategy && header != null
+                            ? StringUtils.trimToNull(header.serviceName())
+                            : null);
             return;
         }
         mx.setAppHdr(header);
@@ -701,9 +737,11 @@ public class MxSwiftMessage extends AbstractSwiftMessage {
 
             strategy.valueDate(mx).ifPresent(this::setValueDate);
             strategy.tradeDate(mx).ifPresent(this::setTradeDate);
-            strategy.sender(mx).ifPresent(this::setSender);
-            strategy.receiver(mx).ifPresent(this::setReceiver);
+            strategy.senderParty(mx).ifPresent(this::updateSender);
+            strategy.receiverParty(mx).ifPresent(this::updateReceiver);
             strategy.identifier(mx).ifPresent(this::setIdentifier);
+            // cleared when the message has none, so it never outlives a change of the message
+            setSubType(strategy.subType(mx).orElse(null));
 
             // Compute checksums for duplicate detection, optional metadata that must not fail the message processing
             try {

@@ -1,5 +1,14 @@
 # Prowide ISO 20022 - CHANGELOG
 
+### 10.4.5 - SNAPSHOT
+  * (PWUS-40) Feat: `AbstractMX.fromJson(String, List<MxJsonProblem>)` reports invalid codes, unknown properties and invalid values instead of silently dropping them
+  * Fix: NullPointerException in `AbstractMX.fromJson` and `fromJsonV9` (since 10.3.9) on a list with a null item or invalid code; the item is now skipped
+  * Fix: `AbstractMX.parse` and `MxParseUtils.identifyMessage` detect AppHdr and Document namespaces declared on an enclosing element (e.g. an envelope), and parse the header with its own version
+  * Feat: `MxSwiftMessage` sets the sub-type from the header business service; `DefaultMxMetadataStrategy.setClearingMemberIdentification` opts in to clearing member ids (with scheme) as sender and receiver when the header has no BIC
+  * Feat: `MxSwiftMessage.fromJson` takes created by and updated by from the status trail
+  * Perf: `AbstractMX` JSON conversions (`toJson`, `fromJson` and their V9 variants) reuse shared Gson instances, about 9x faster on small messages
+  * Updated commons-lang3 from 3.21.0 to 3.22.0
+
 ### 10.4.4 - November 2026
   * (PW-3610) Feat: XML serialization now accepts `xsd:any` content (e.g. `SplmtryData/Envlp`, AppHdr `Sgntr`) given as the raw XML string of `toJson()`, as left when the JSON is read without `fromJson()`
   * (PW-3591) Fix: supplementary data and signatures (xs:any content) declaring their own namespaces or namespaced attributes now serialize to valid XML, and a checksum that cannot be computed no longer fails the MxSwiftMessage parsing

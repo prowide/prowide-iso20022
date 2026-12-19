@@ -1,5 +1,6 @@
 /*
- * Copyright 2006-2023 Prowide
+ * Copyright 2006 Prowide
+ * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -115,7 +116,9 @@ public class NamespaceReader {
                 }
             }
         }
-        return null;
+        // the namespace is not declared in the element itself but in an ancestor, for example an envelope declaring
+        // the namespaces of both the AppHdr and the Document: return the namespace in scope for the element prefix
+        return StringUtils.trimToNull(reader.getNamespaceURI());
     }
 
     /**
