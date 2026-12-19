@@ -1,13 +1,13 @@
 # Prowide ISO 20022 - CHANGELOG
 
-### 10.4.5 - SNAPSHOT
+### 10.4.5 - December 2026
   * (PWUS-40) Feat: `AbstractMX.fromJson(String, List<MxJsonProblem>)` reports invalid codes, unknown properties and invalid values instead of silently dropping them
   * Fix: NullPointerException in `AbstractMX.fromJson` and `fromJsonV9` (since 10.3.9) on a list with a null item or invalid code; the item is now skipped
   * Fix: `AbstractMX.parse` and `MxParseUtils.identifyMessage` detect AppHdr and Document namespaces declared on an enclosing element (e.g. an envelope), and parse the header with its own version
   * Feat: `MxSwiftMessage` sets the sub-type from the header business service; `DefaultMxMetadataStrategy.setClearingMemberIdentification` opts in to clearing member ids (with scheme) as sender and receiver when the header has no BIC
   * Feat: `MxSwiftMessage.fromJson` takes created by and updated by from the status trail
   * Perf: `AbstractMX` JSON conversions (`toJson`, `fromJson` and their V9 variants) reuse shared Gson instances, about 9x faster on small messages
-  * Updated commons-lang3 from 3.21.0 to 3.22.0
+  * Updated pw-swift-core dependency from SRU2026-10.4.5 to SRU2026-10.4.6 and commons-lang3 from 3.21.0 to 3.22.0
 
 ### 10.4.4 - November 2026
   * (PW-3610) Feat: XML serialization now accepts `xsd:any` content (e.g. `SplmtryData/Envlp`, AppHdr `Sgntr`) given as the raw XML string of `toJson()`, as left when the JSON is read without `fromJson()`
@@ -26,7 +26,7 @@
   A subclass of the default metadata strategy overriding `canonicalizeXml` keeps its own canonical form and is not affected.
 
   SRU2026 note: the SRU2026 model was released ahead of this line as SRU2025-10.4.0, for the market infrastructures and clearings that adopt the SWIFT Standards release 2026 in November 2026, such as Target2. That line keeps the SRU2025 Prowide Core dependency and deprecation schedule, and remains the version to use in production until 12 June 2027.
-  This SRU2026 line is the distribution for the general SWIFT go-live on 12 June 2027, with the SRU2026 Prowide Core dependency and deprecation schedule. This version carries the same functional changes as SRU2025-10.4.1 and SRU2025-10.4.2.
+  This SRU2026 line is the distribution for the general SWIFT go-live on 12 June 2027, with the SRU2026 Prowide Core dependency and deprecation schedule. This version carries the same functional changes as SRU2025-10.4.1, plus the AppHdr parsing performance change also included in SRU2025-10.4.2.
   The message versions introduced by the SWIFT Standards release 2026 are valid on SWIFT only for the market infrastructures adopting them in November 2026; all other SWIFT traffic must keep using SRU2025 message versions until 12 June 2027.
 
 ### 10.4.3 - September 2026

@@ -22,7 +22,7 @@ group 'com.prowidesoftware'
 
 project.ext {
 	SRU = 'SRU2026'
-	prowideCoreVersion = 'SRU2026-10.4.5'
+	prowideCoreVersion = 'SRU2026-10.4.6'
 	commonsLangVersion = '3.22.0'
 	gsonVersion = '2.15.0'
 	jaxbVersion = '4.0.6'
