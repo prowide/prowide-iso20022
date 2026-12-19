@@ -1,14 +1,15 @@
 # Prowide ISO 20022 - CHANGELOG
 
-### 10.4.2 - SNAPSHOT
-  * (PWUS-40) Feat: `AbstractMX.fromJson(String, List<MxJsonProblem>)` reports the invalid codes, unknown properties and invalid values found in the JSON instead of dropping them
-  * Perf: `AbstractMX.toJson`, `toJsonV9`, `fromJson` and `fromJsonV9` reuse shared Gson instances instead of creating one per call, about 9 times faster on a small message
-  * Fix: `AbstractMX.fromJson` and `fromJsonV9` failed with a NullPointerException since 10.3.9 when a list had a null item or an invalid code, the item is now left out of the list
-  * Fix: the AppHdr and Document namespaces are found when they are declared on an enclosing element, such as an envelope, so `AbstractMX.parse` and `MxParseUtils.identifyMessage` recognize the message and the header is parsed with its own version
-  * Feat: `MxSwiftMessage` sets the new sub-type from the header business service; `DefaultMxMetadataStrategy.setClearingMemberIdentification` opts in to clearing member ids as sender and receiver, with their scheme, when the header has no BIC; 
+### 10.4.2 - December 2026
+  * (PWUS-40) Feat: `AbstractMX.fromJson(String, List<MxJsonProblem>)` reports invalid codes, unknown properties and invalid values instead of silently dropping them
+  * Fix: NullPointerException in `AbstractMX.fromJson` and `fromJsonV9` (since 10.3.9) on a list with a null item or invalid code; the item is now skipped
+  * Fix: `AbstractMX.parse` and `MxParseUtils.identifyMessage` detect AppHdr and Document namespaces declared on an enclosing element (e.g. an envelope), and parse the header with its own version
+  * Fix: an AppHdr without namespace is found when the XML declaration is invalid
+  * Feat: `MxSwiftMessage` sets the sub-type from the header business service; `DefaultMxMetadataStrategy.setClearingMemberIdentification` opts in to clearing member ids (with scheme) as sender and receiver when the header has no BIC
   * Feat: `MxSwiftMessage.fromJson` takes created by and updated by from the status trail
-  * Perf: MxSwiftMessage parses the AppHdr once per message instead of three times and hands a model-built message to the metadata strategy without re-serializing it; an AppHdr without namespace is now found when the XML declaration is invalid
-  * Updated apache-commons-lang3 from 3.20.0 to 3.22.0
+  * Perf: `AbstractMX` JSON conversions (`toJson`, `fromJson` and their V9 variants) reuse shared Gson instances, about 9x faster on small messages
+  * Perf: `MxSwiftMessage` parses the AppHdr once instead of three times and no longer re-serializes a model-built message for the metadata strategy
+   * Updated pw-swift-core dependency from SRU2025-10.3.20 to SRU2025-10.3.21 and commons-lang3 from 3.21.0 to 3.22.0  
 
 ### 10.4.1 - October 2026
   * (PW-3610) Feat: XML serialization now accepts `xsd:any` content (e.g. `SplmtryData/Envlp`, AppHdr `Sgntr`) given as the raw XML string of `toJson()`, as left when the JSON is read without `fromJson()`
